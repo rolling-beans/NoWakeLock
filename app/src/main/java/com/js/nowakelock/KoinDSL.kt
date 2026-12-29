@@ -59,7 +59,7 @@ fun appModule() = module {
     single { ServiceRepositoryImpl(get(), get(), get()) }
     
     // Update to include appDaDao
-    single { AppDetailRepositoryImpl(get(), get(), get(), get(), get()) }
+    single { AppDetailRepositoryImpl(get(), get(), get(), get(), get(), get<com.js.nowakelock.data.db.UiStatisticsStore>().revision) }
 
     //
     singleOf(::DAInfoRepositoryImpl) { bind<DAInfoRepository>() }

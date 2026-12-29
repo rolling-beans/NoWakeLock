@@ -12,32 +12,33 @@ public final class RamCapturePolicy {
         public final long epoch;
         public final int admitted, suppressed;
         public final String reason;
-        State(long epoch, int admitted, int suppressed, String reason) {
-            this.epoch = epoch; this.admitted = admitted; this.suppressed = suppressed; this.reason = reason;
+        public final long endedAtMs;
+        State(long epoch, int admitted, int suppressed, String reason, long endedAtMs) {
+            this.epoch = epoch; this.admitted = admitted; this.suppressed = suppressed; this.reason = reason; this.endedAtMs = endedAtMs;
         }
         public boolean running() { return "running".equals(reason); }
         public boolean writable() { return running() || "limit".equals(reason); }
     }
     private final int limit;
-    private final AtomicReference<State> state = new AtomicReference<>(new State(0,0,0,"off"));
+    private final AtomicReference<State> state = new AtomicReference<>(new State(0,0,0,"off",0));
     public RamCapturePolicy(int limit) {
         if (limit <= 0) throw new IllegalArgumentException("Invalid capture limit");
         this.limit = limit;
     }
     public State status() { return state.get(); }
-    public void start(long epoch) { state.set(new State(epoch,0,0,"running")); }
+    public void start(long epoch) { state.set(new State(epoch,0,0,"running",0)); }
     public boolean accepting() { return state.get().running(); }
     public long accept(long expectedEpoch, String name, String pkg, String instanceId) {
         for (;;) {
             State old = state.get();
             if (!old.running() || old.epoch != expectedEpoch) return REJECTED;
             if (name.length() > 1024 || pkg.length() > 256 || instanceId.length() > 2048) {
-                State next = new State(old.epoch,old.admitted,old.suppressed+1,"field-limit");
+                State next = new State(old.epoch,old.admitted,old.suppressed+1,"field-limit",System.currentTimeMillis());
                 if (state.compareAndSet(old,next)) return REJECTED;
                 continue;
             }
             int count = old.admitted+1;
-            State next = new State(old.epoch,count,old.suppressed,count >= limit ? "limit" : "running");
+            State next = new State(old.epoch,count,old.suppressed,count >= limit ? "limit" : "running",count >= limit ? System.currentTimeMillis() : 0);
             if (state.compareAndSet(old,next)) return old.epoch;
         }
     }
@@ -49,7 +50,7 @@ public final class RamCapturePolicy {
         for (;;) {
             State old = state.get();
             if (old.epoch != epoch) return;
-            if (state.compareAndSet(old,new State(epoch, old.admitted,old.suppressed,reason))) return;
+            if (state.compareAndSet(old,new State(epoch, old.admitted,old.suppressed,reason,old.endedAtMs != 0 ? old.endedAtMs : System.currentTimeMillis()))) return;
         }
     }
 }

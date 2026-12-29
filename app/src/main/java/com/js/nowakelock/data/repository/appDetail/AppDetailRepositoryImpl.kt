@@ -25,11 +25,12 @@ class AppDetailRepositoryImpl(
     private val daDao: DADao,
     private val infoEventDao: InfoEventDao,
     private val appDaDao: AppDaDao,
-    private val configPublisher: ConfigPublisher? = null
+    private val configPublisher: ConfigPublisher? = null,
+    private val statisticsRevision: Flow<Long> = kotlinx.coroutines.flow.flowOf(0L)
 ) : AppDetailRepository {
     override fun getAppsWithStat(packageName: String, userId: Int): Flow<AppWithStats> {
         return appInfoDao.loadAppInfoFw(packageName, userId).distinctUntilChanged()
-            .combine(com.js.nowakelock.data.db.UiStatisticsStore.getInstance(com.js.nowakelock.BasicApp.context).revision) { app, _ -> app }
+            .combine(statisticsRevision) { app, _ -> app }
             .map { appInfo ->
             appInfoToAppWithStats(appInfo)
         }

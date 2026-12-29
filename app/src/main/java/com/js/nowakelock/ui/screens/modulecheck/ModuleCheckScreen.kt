@@ -623,5 +623,3 @@ private fun RamCaptureCard(
         }
     }
 }
-
-

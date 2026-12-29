@@ -19,8 +19,10 @@ public class RamCapturePolicyHostTest {
         check(workers.awaitTermination(15,TimeUnit.SECONDS));
         check(admitted.get()==1000 && policy.status().admitted==1000);
         check(!policy.accepting() && policy.canPersist(10));
+        long cutoff = policy.status().endedAtMs;
+        check(cutoff > 0);
         policy.stop(10,"stopped");
-        check(!policy.canPersist(10));
+        check(!policy.canPersist(10) && policy.status().endedAtMs == cutoff);
         policy.start(12);
         policy.stop(10,"storage-error");
         check(policy.accepting() && policy.accept(10,"tag","pkg","id")==-1);
@@ -31,7 +33,7 @@ public class RamCapturePolicyHostTest {
         policy.stop(13,"storage-error");
         check(!policy.accepting() && !policy.canPersist(13));
         policy.start(14);
-        check(policy.status().admitted==0 && policy.accept(14,"tag","pkg","id")==14);
+        check(policy.status().endedAtMs==0 && policy.status().admitted==0 && policy.accept(14,"tag","pkg","id")==14);
         System.out.println("PASS: default off, concurrent budget, generation fence, explicit stop, field bounds, storage fail-closed, fresh session");
     }
 }

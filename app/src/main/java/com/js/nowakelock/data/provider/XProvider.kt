@@ -204,7 +204,7 @@ class XProvider(
             XpRecord.clearActiveTraces()
             wakelockRegistry.clearAll()
             durationReliable = false
-            snapshotEnd = System.currentTimeMillis()
+            snapshotEnd = capture.status().endedAtMs.takeIf { it > 0 } ?: System.currentTimeMillis()
         }
         return ramStatus()
     }
@@ -481,7 +481,7 @@ class XProvider(
         }
 
         // A stopped interval ended at the observation boundary, not a confirmed release.
-        val boundary = snapshotEnd
+        val boundary = snapshotEnd ?: capture.status().endedAtMs.takeIf { it > 0 }
         val visible = if (boundary != null) events.map {
             if (it.type == Type.Wakelock && !it.isBlocked && it.endTime == null)
                 it.copy(endTime = maxOf(it.startTime, boundary)) else it

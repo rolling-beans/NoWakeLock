@@ -9,5 +9,5 @@
 - [x] 2.5 Update branch version/changelog and tests.
 ## 3. Validation
 - [x] 3.1 Standalone Java policy tests + static source guards (PASS); full Gradle/Android tests pending.
-- [ ] 3.2 Compile and assemble isolated debug APK.
-- [ ] 3.3 Verify artifact SHA and report limitations (no phone install).
+- [x] 3.2 First candidate compiled and assembled in CI run 52535712232; boundary/UI fixes require rebuild.
+- [x] 3.3 First candidate artifact SHA verified in CI; final rebuilt artifact verification pending (no phone install).
