@@ -13,6 +13,7 @@ import com.js.nowakelock.data.db.entity.AppSt
 import com.js.nowakelock.data.model.AppWithStats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -27,7 +28,9 @@ class AppDetailRepositoryImpl(
     private val configPublisher: ConfigPublisher? = null
 ) : AppDetailRepository {
     override fun getAppsWithStat(packageName: String, userId: Int): Flow<AppWithStats> {
-        return appInfoDao.loadAppInfoFw(packageName, userId).distinctUntilChanged().map { appInfo ->
+        return appInfoDao.loadAppInfoFw(packageName, userId).distinctUntilChanged()
+            .combine(com.js.nowakelock.data.db.UiStatisticsStore.getInstance(com.js.nowakelock.BasicApp.context).revision) { app, _ -> app }
+            .map { appInfo ->
             appInfoToAppWithStats(appInfo)
         }
     }

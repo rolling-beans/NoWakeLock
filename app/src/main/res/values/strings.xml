@@ -291,4 +291,16 @@
     <string name="config_diagnostics">Configuration and hook diagnostics</string>
     <string name="config_revision_status">Published: %1$s · Read here: %2$s</string>
     <string name="config_pending">Awaiting process confirmation</string>
+    <string name="ram_title">RAM statistics</string>
+    <string name="ram_description">Off by default. Start a bounded diagnostic session in memory only. A new session replaces the previous snapshot. Rules stay saved.</string>
+    <string name="ram_running">Collecting in RAM</string>
+    <string name="ram_off">Recording off; rules remain active</string>
+    <string name="ram_unavailable">RAM capture unavailable or runtime not verified</string>
+    <string name="ram_progress">Admitted: %1$d / 4096; pending: %2$d; state: %3$s</string>
+    <string name="ram_incomplete">Snapshot may be incomplete. Live pages are best effort; refresh statistics after stopping for a stable view.</string>
+    <string name="ram_start">Start new session</string>
+    <string name="ram_stop">Stop</string>
+    <string name="ram_explicit_reset">RAM sessions are reset explicitly, not when charging or restarting the app.</string>
+    <string name="ram_restart_required">Code replacement requires a normal target restart; hot reload is disabled for this candidate.</string>
+    <string name="ram_hook_data_note">No event evidence is expected while RAM recording is off. This does not prove that hooks failed or succeeded.</string>
 </resources>

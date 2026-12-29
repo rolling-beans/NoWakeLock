@@ -299,7 +299,7 @@ open class SettingsViewModel(
         viewModelScope.launch {
             try {
                 val earliestTime = withContext(Dispatchers.IO) {
-                    AppDatabase.getInstance(context).infoEventDao().getEarliestEventTime()
+                    com.js.nowakelock.data.db.UiStatisticsStore.getInstance(context).db.infoEventDao().getEarliestEventTime()
                 }
                 
                 if (earliestTime == null || earliestTime == 0L) {
@@ -341,26 +341,7 @@ open class SettingsViewModel(
                 
                 // Run clearing operations in parallel
                 withContext(Dispatchers.IO) {
-                    // Use coroutineScope for structured concurrency
-                    coroutineScope {
-                        // Clear remote database via ContentProvider
-                        val remoteClearJob = async {
-                            val args = Bundle().apply {
-                                putBoolean("clearAll", true)
-                            }
-                            getCPResult(context, ProviderMethod.ClearData.value, args)
-                        }
-                        
-                        // Clear local database tables in parallel
-                        val db = AppDatabase.getInstance(context)
-                        val clearInfoJob = async { db.infoDao().clearAll() }
-                        val clearEventJob = async { db.infoEventDao().clearAll() }
-                        
-                        // Wait for all operations to complete
-                        remoteClearJob.await()
-                        clearInfoJob.await()
-                        clearEventJob.await()
-                    }
+                    com.js.nowakelock.data.db.UiStatisticsStore.getInstance(context).command(ProviderMethod.ClearData)
                 }
                 
                 // Update data time range after clearing

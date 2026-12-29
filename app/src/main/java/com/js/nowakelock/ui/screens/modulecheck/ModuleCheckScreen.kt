@@ -87,6 +87,10 @@ fun ModuleCheckScreen(
                         reloading = uiState.reloading,
                         reloadReport = uiState.reloadReport,
                         onReload = viewModel::reloadCode,
+                        ram = uiState.ram,
+                        onStartRam = viewModel::startRam,
+                        onStopRam = viewModel::stopRam,
+                        onRefreshRam = viewModel::refreshRam,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 16.dp, vertical = 16.dp)
@@ -106,12 +110,18 @@ fun ModuleCheckContent(
     modifier: Modifier = Modifier,
     reloading: Boolean = false,
     reloadReport: com.js.nowakelock.data.config.CodeReloadReport? = null,
-    onReload: () -> Unit = {}
+    onReload: () -> Unit = {},
+    ram: RamCaptureUiState = RamCaptureUiState(),
+    onStartRam: () -> Unit = {},
+    onStopRam: () -> Unit = {},
+    onRefreshRam: () -> Unit = {}
 ) {
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
     ) {
+        RamCaptureCard(ram, onStartRam, onStopRam, onRefreshRam)
+        Spacer(Modifier.height(16.dp))
         // Overall status card
         OverallStatusCard(
             status = result.overallStatus,
@@ -129,6 +139,7 @@ fun ModuleCheckContent(
         
         Spacer(modifier = Modifier.height(16.dp))
         
+        Text(stringResource(R.string.ram_hook_data_note), style = MaterialTheme.typography.bodySmall)
         // Hook status card
         HookStatusCard(
             hookStatus = result.hookStatus,
@@ -145,15 +156,7 @@ fun ModuleCheckContent(
         Spacer(Modifier.height(16.dp))
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text(stringResource(R.string.code_reload_title), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.code_reload_description))
-                Button(onClick = onReload, enabled = !reloading) {
-                    Text(stringResource(if (reloading) R.string.code_reloading else R.string.code_reload_action))
-                }
-                reloadReport?.let {
-                    Text(stringResource(if (it.verified) R.string.code_reload_verified else R.string.code_reload_unverified))
-                    Text(it.details(), style = MaterialTheme.typography.bodySmall)
-                }
+                Text(stringResource(R.string.ram_restart_required), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -592,4 +595,33 @@ fun ModuleCheckContentNormalPreview() {
             )
         }
     }
+}@Composable
+private fun RamCaptureCard(
+    state: RamCaptureUiState,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onRefresh: () -> Unit
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.ram_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.ram_description))
+            Text(stringResource(if (state.running) R.string.ram_running else if (state.available)
+                R.string.ram_off else R.string.ram_unavailable))
+            Text(stringResource(R.string.ram_progress, state.admitted, state.pending, state.reason))
+            if (state.incomplete) Text(stringResource(R.string.ram_incomplete), color = MaterialTheme.colorScheme.tertiary)
+            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onStart, enabled = state.available && !state.running && !state.busy) {
+                    Text(stringResource(R.string.ram_start))
+                }
+                OutlinedButton(onClick = onStop, enabled = state.available && state.running && !state.busy) {
+                    Text(stringResource(R.string.ram_stop))
+                }
+            }
+            TextButton(onClick = onRefresh, enabled = !state.busy) { Text(stringResource(R.string.refresh)) }
+        }
+    }
 }
+
+

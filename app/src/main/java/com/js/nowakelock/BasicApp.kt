@@ -68,15 +68,6 @@ class BasicApp : Application() {
             Log.i(TAG, "Module check performed after device restart")
         }
 
-        // Register PowerConnectionReceiver
-        registerPowerConnectionReceiver()
-    }
-
-    private fun registerPowerConnectionReceiver() {
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_POWER_CONNECTED)
-            addAction(Intent.ACTION_POWER_DISCONNECTED)
-        }
-        registerReceiver(PowerConnectionReceiver(), filter)
+        // No power-triggered statistics reset: sessions are explicitly managed in RAM.
     }
 }

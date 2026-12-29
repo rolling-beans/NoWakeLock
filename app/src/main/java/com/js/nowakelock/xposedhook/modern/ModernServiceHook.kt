@@ -175,7 +175,6 @@ object ModernServiceHook {
         val blocked = block(serviceName, packageName, userId, booted && !pm.isInteractive)
 
         if (blocked) {
-            ModernXposedLog.info("$packageName service: $serviceName block $booted ${pm.isInteractive}")
             XpRecord.blockEvent(serviceName, packageName, Type.Service, context, userId)
             return true
         }

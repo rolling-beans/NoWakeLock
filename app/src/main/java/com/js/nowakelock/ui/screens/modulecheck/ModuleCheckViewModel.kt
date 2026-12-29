@@ -1,6 +1,9 @@
 package com.js.nowakelock.ui.screens.modulecheck
 
 import androidx.lifecycle.ViewModel
+import com.js.nowakelock.BasicApp
+import com.js.nowakelock.data.db.UiStatisticsStore
+import com.js.nowakelock.data.provider.ProviderMethod
 import androidx.lifecycle.viewModelScope
 import com.js.nowakelock.data.model.CheckStatus
 import com.js.nowakelock.data.model.ModuleCheckResult
@@ -19,12 +22,24 @@ data class ModuleCheckUiState(
     val result: ModuleCheckResult? = null,
     val error: String? = null,
     val reloading: Boolean = false,
-    val reloadReport: com.js.nowakelock.data.config.CodeReloadReport? = null
+    val reloadReport: com.js.nowakelock.data.config.CodeReloadReport? = null,
+    val ram: RamCaptureUiState = RamCaptureUiState()
 )
 
 /**
  * ViewModel for module check functionality
  */
+data class RamCaptureUiState(
+    val available: Boolean = false,
+    val running: Boolean = false,
+    val busy: Boolean = false,
+    val reason: String = "unknown",
+    val admitted: Int = 0,
+    val pending: Int = 0,
+    val incomplete: Boolean = false,
+    val error: String? = null
+)
+
 class ModuleCheckViewModel(
     private val moduleCheckRepository: ModuleCheckRepository
 ) : ViewModel() {
@@ -48,6 +63,32 @@ class ModuleCheckViewModel(
     
     init {
         checkModuleStatus()
+        refreshRam()
+    }
+
+    fun refreshRam() = ramCommand(ProviderMethod.RamStatus)
+    fun startRam() = ramCommand(ProviderMethod.RamStart)
+    fun stopRam() = ramCommand(ProviderMethod.RamStop)
+
+    private fun ramCommand(method: ProviderMethod) {
+        if (_uiState.value.ram.busy) return
+        _uiState.update { it.copy(ram = it.ram.copy(busy = true, error = null)) }
+        viewModelScope.launch {
+            try {
+                val result = UiStatisticsStore.getInstance(BasicApp.context).command(method)
+                _uiState.update { it.copy(ram = RamCaptureUiState(
+                    available = result.getBoolean("ramAvailable"),
+                    running = result.getBoolean("recordingEnabled"),
+                    reason = result.getString("recordCaptureReason") ?: "unknown",
+                    admitted = result.getInt("recordCaptureAdmitted"),
+                    pending = result.getInt("recordPending"),
+                    incomplete = result.getBoolean("recordIncomplete")
+                )) }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) {
+                _uiState.update { it.copy(ram = RamCaptureUiState(error = e.message ?: "Runtime unavailable")) }
+            }
+        }
     }
     
     /**

@@ -240,23 +240,8 @@ private fun DataManagementSettings(
     SettingsCategoryTitle(title = stringResource(id = R.string.settings_data_management))
     
     SettingsCard {
-        // Power Connection Toggle
-        SettingsSwitchItem(
-            title = stringResource(id = R.string.power_connection_detection),
-            subtitle = stringResource(id = R.string.power_connection_detection_desc),
-            checked = powerFlag,
-            onCheckedChange = onPowerFlagChanged
-        )
-            
-        // Clear Data Toggle - only available when powerFlag is enabled
-        SettingsSwitchItem(
-            title = stringResource(id = R.string.clear_inactive_data),
-            subtitle = stringResource(id = R.string.clear_inactive_data_desc),
-            checked = clearFlag,
-            enabled = powerFlag,
-            onCheckedChange = onClearFlagChanged
-        )
-        
+        Text(stringResource(R.string.ram_explicit_reset), style = MaterialTheme.typography.bodyMedium)
+
         // Clear All Data option
         SettingsActionItem(
             title = stringResource(id = R.string.clear_all_data),

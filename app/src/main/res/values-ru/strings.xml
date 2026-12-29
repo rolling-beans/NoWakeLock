@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ram_title">Статистика в RAM</string>
+    <string name="ram_description">По умолчанию выключена. Запустите ограниченный диагностический сеанс в памяти. Новый сеанс заменяет предыдущий снимок. Правила сохраняются.</string>
+    <string name="ram_running">Сбор в RAM включён</string>
+    <string name="ram_off">Сбор выключен, правила действуют</string>
+    <string name="ram_unavailable">RAM-сбор недоступен или версия модуля не подтверждена</string>
+    <string name="ram_progress">Принято: %1$d / 4096; очередь: %2$d; состояние: %3$s</string>
+    <string name="ram_incomplete">Снимок может быть неполным. Во время записи страницы могут меняться; обновите статистику после остановки.</string>
+    <string name="ram_start">Новый сеанс</string>
+    <string name="ram_stop">Остановить</string>
+    <string name="ram_explicit_reset">Сбор в RAM очищается явно, а не при подключении зарядки или перезапуске приложения.</string>
+    <string name="ram_restart_required">Для смены кода требуется обычный перезапуск целевого процесса. Горячая замена отключена.</string>
+    <string name="ram_hook_data_note">При выключенном сборе событий не ожидается. Это не доказывает ни неисправность, ни работоспособность хуков.</string>
+</resources>

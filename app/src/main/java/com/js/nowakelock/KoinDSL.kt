@@ -37,9 +37,13 @@ fun appModule() = module {
     //
     single { AppDatabase.getInstance(get()) }
     factory { get<AppDatabase>().appInfoDao() }
-    factory { get<AppDatabase>().dADao() }
+    single { com.js.nowakelock.data.db.UiStatisticsStore.getInstance(get()) }
+    factory<com.js.nowakelock.data.db.dao.DADao> {
+        com.js.nowakelock.data.db.dao.VolatileDADao(get<AppDatabase>().dADao(),
+            get<com.js.nowakelock.data.db.UiStatisticsStore>().db.dADao())
+    }
     factory { get<AppDatabase>().appDaDao() }
-    factory { get<AppDatabase>().infoEventDao() }
+    factory { get<com.js.nowakelock.data.db.UiStatisticsStore>().db.infoEventDao() }
 
     single { XposedRemotePreferencesManagers.create() }
     single { ConfigPublisher(get(), get(), get()) }

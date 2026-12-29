@@ -189,111 +189,31 @@ open class DARepositoryImpl(
     }
 
     override suspend fun syncDB(packageName: String, userId: Int) = withContext(Dispatchers.IO) {
-        try {
-            // Get all infos from content provider
-            val args = Bundle().apply {
-                putString("type", type.value)
-                if (packageName != "") {
-                    putString("packageName", packageName)
-                }
-                if (userId != -1) {
-                    putInt("userId", userId)
-                }
-            }
-
-            val result = getCPResult(BasicApp.context, ProviderMethod.LoadInfos.value, args)
-
-            if (result != null) {
-                try {
-                    val infos = result.getSerializable("infos") as Array<Info>?
-                    if (!infos.isNullOrEmpty()) {
-                        // Use coroutineScope to run these operations with proper error handling
-                        coroutineScope {
-                            // Insert all infos to database
-                            val insertJob = async { daDao.insert(infos.toList()) }
-                            
-                            // Wait for database operations to complete
-                            insertJob.await()
-                            
-                            // Clear cache since data has changed
-                            clearCacheForType()
-                        }
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                    // Clear data if error occurs
-                    getCPResult(BasicApp.context, ProviderMethod.ClearData.value, Bundle())
-                }
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
+        val args = Bundle().apply {
+            putString("type", type.value)
+            if (packageName.isNotEmpty()) putString("packageName", packageName)
+            if (userId != -1) putInt("userId", userId)
         }
+        try {
+            com.js.nowakelock.data.db.UiStatisticsStore.getInstance(BasicApp.context).syncInfos(args)
+            clearCacheForType()
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { LogUtil.e("DARepositoryImpl", "RAM sync failed: ${e.message}") }
     }
 
-    /**
-     * Sync InfoEvent data from XProvider to AppDatabase
-     *
-     * @param packageName optional package name filter, empty string means get all packages
-     * @param userId optional user ID filter, -1 means no filter
-     * @param startTime optional start time filter, 0 means no filter
-     * @param endTime optional end time filter, 0 means no filter
-     */
-    override suspend fun syncEvents(
-        packageName: String,
-        userId: Int,
-        startTime: Long,
-        endTime: Long
-    ) = withContext(Dispatchers.IO) {
-        try {
-            // prepare parameters
+    override suspend fun syncEvents(packageName: String, userId: Int, startTime: Long, endTime: Long) =
+        withContext(Dispatchers.IO) {
             val args = Bundle().apply {
                 putString("type", type.value)
-                if (packageName.isNotBlank()) {
-                    putString("packageName", packageName)
-                }
-                if (userId != -1) {
-                    putInt("userId", userId)
-                }
-                if (startTime > 0) {
-                    putLong("startTime", startTime)
-                }
-                if (endTime > 0) {
-                    putLong("endTime", endTime)
-                }
+                if (packageName.isNotBlank()) putString("packageName", packageName)
+                if (userId != -1) putInt("userId", userId)
+                if (startTime > 0) putLong("startTime", startTime)
+                if (endTime > 0) putLong("endTime", endTime)
             }
-
-            // call the LoadEvents method of XProvider to get event data
-            val result = getCPResult(BasicApp.context, ProviderMethod.LoadEvents.value, args)
-
-            if (result != null) {
-                try {
-                    // parse the InfoEvent array in the result
-                    val events = result.getSerializable("events") as Array<InfoEvent>?
-                    if (!events.isNullOrEmpty()) {
-                        // Use coroutineScope for structured concurrency
-                        coroutineScope {
-                            // Insert events in a separate coroutine
-                            val insertJob = async { infoEventDao.insert(events.toList()) }
-                            
-                            // Wait for insertion to complete
-                            insertJob.await()
-                            
-                            // Clear cache only if events are affecting UI data
-                            if (events.size > 5) { // Only clear if significant number of events
-                                clearCacheForType()
-                            }
-                        }
-                        
-                        LogUtil.d("DARepositoryImpl", "Synced ${events.size} events")
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                    LogUtil.e("DARepositoryImpl", "Error syncing events: ${e.message}")
-                }
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            LogUtil.e("DARepositoryImpl", "Error syncing events: ${e.message}")
+            try {
+                com.js.nowakelock.data.db.UiStatisticsStore.getInstance(BasicApp.context).syncEvents(args)
+                clearCacheForType()
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { LogUtil.e("DARepositoryImpl", "RAM sync failed: ${e.message}") }
         }
-    }
 }

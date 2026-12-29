@@ -35,8 +35,6 @@ abstract class InfoDatabase : RoomDatabase() {
     abstract fun infoEventDao(): InfoEventDao
 
     companion object {
-        private const val DATABASE_NAME = "info_db"
-
         @Volatile
         private var instance: InfoDatabase? = null
         private val ownedExecutors = ArrayList<ExecutorService>()
@@ -57,9 +55,8 @@ abstract class InfoDatabase : RoomDatabase() {
                 }
             }
 
-        private fun buildInstance(context: Context) = Room.databaseBuilder(
-            context, InfoDatabase::class.java,
-            DATABASE_NAME
+        private fun buildInstance(context: Context) = Room.inMemoryDatabaseBuilder(
+            context, InfoDatabase::class.java
         )
             .apply {
                 if (RuntimeTransfer.modern) {
@@ -74,8 +71,8 @@ abstract class InfoDatabase : RoomDatabase() {
                     setTransactionExecutor(executor)
                 }
             }
-            .fallbackToDestructiveMigration(true)
-            .addMigrations(MIGRATION_10_12, MIGRATION_11_12)
+            .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+            .addCallback(RamDatabaseGuard)
             .build()
             
         /**

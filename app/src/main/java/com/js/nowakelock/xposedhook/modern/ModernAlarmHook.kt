@@ -144,7 +144,6 @@ object ModernAlarmHook {
 
             if (blocked) {
                 triggerList.removeAt(i)
-                ModernXposedLog.info("$packageName alarm: $alarmName block $booted ${pm.isInteractive}")
                 XpRecord.blockEvent(alarmName, packageName, Type.Alarm, context, userId)
             } else {
                 recordLastAllowTime(lastAllowTime, alarmName, packageName, userId, now)

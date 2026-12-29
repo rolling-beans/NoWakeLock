@@ -1,0 +1,49 @@
+name: RAM R2 diagnostic build
+on:
+  push:
+    branches: [ram-statistics-r2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '21'
+      - name: Standalone RAM policy regression
+        run: |
+          mkdir -p build/ram-r2-host
+          javac --release 17 -d build/ram-r2-host app/src/main/java/com/js/nowakelock/data/counter/RamCapturePolicy.java scripts/RamCapturePolicyHostTest.java
+          java -cp build/ram-r2-host RamCapturePolicyHostTest | tee build/ram-r2-host/result.txt
+          python3 scripts/check-ram-r2-paths.py | tee -a build/ram-r2-host/result.txt
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 16111833
+      - run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build debug APK (no release signing or publishing)
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon -PuseLocalMavenBootstrap=true -PhookBuildId=ram-r2-${GITHUB_SHA:0:12} :app:assembleDebug
+      - name: Verify APK signature and digest
+        run: |
+          apk=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
+          sha256sum "$apk" | tee build/ram-r2-host/apk.sha256
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RAM-R2-diagnostic
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            build/ram-r2-host/*.txt
+            build/ram-r2-host/*.sha256
+          if-no-files-found: warn

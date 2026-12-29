@@ -75,17 +75,7 @@ class BootResetManager(
      * This is a suspend function and should be called from a coroutine context.
      */
     private suspend fun resetTables() {
-        val db = AppDatabase.getInstance(context)
-        
-        // Clear info table
-        Log.d(TAG, "Resetting info table...")
-        db.infoDao().clearAll()
-        
-        // Clear info_event table
-        Log.d(TAG, "Resetting info_event table...")
-        db.infoEventDao().clearAll()
-        
-        Log.i(TAG, "Database tables reset successfully: info and info_event")
+        // Fresh process: RAM statistics are already empty. Do not touch historical disk data.
     }
 
     /**

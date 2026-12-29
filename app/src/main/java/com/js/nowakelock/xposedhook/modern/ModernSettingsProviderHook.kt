@@ -40,18 +40,7 @@ object ModernSettingsProviderHook {
         if (method == com.js.nowakelock.data.config.ConfigPush.METHOD) {
             return com.js.nowakelock.data.config.ConfigPush.receive(context, extras)
         }
-        if (method == ProviderMethod.NewEvent.value || method == ProviderMethod.EndEvent.value) {
-            // Keep Binder ingress ordered with late callbacks and the new generation's consumer.
-            // A retired callback may enqueue neutral data but must never reopen its old database.
-            if (!RuntimeTransfer.retired) XProvider.getInstance(context)
-            // On the first local attachment the consumer may already own an earlier batch.
-            // Re-enqueueing it behind later events would put releases before their acquires.
-            if (!RuntimeTransfer.retired && extras.getInt("__recordWorkerPid") == android.os.Process.myPid() &&
-                android.os.Binder.getCallingPid() == android.os.Process.myPid()) {
-                return XProvider.getInstance(context).getMethod(method, extras)
-            }
-            return XpRecord.receive(context, method, extras)
-        }
+        if (method == ProviderMethod.NewEvent.value || method == ProviderMethod.EndEvent.value) return Bundle()
         return XProvider.getInstance(context).getMethod(method, extras)
     }
 }

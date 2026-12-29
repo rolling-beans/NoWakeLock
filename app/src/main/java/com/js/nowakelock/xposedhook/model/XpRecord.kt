@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import com.js.nowakelock.data.counter.BoundedEventQueue
+import com.js.nowakelock.data.counter.RamCapturePolicy
 import com.js.nowakelock.data.counter.ReloadableEventConsumer
 import com.js.nowakelock.data.db.Type
 import com.js.nowakelock.data.provider.ProviderMethod
@@ -17,6 +18,7 @@ import java.util.concurrent.Semaphore
 /** Hooks submit events only. The single worker owns communication and persistence. */
 object XpRecord {
     data class Event(val generation: Long, val context: Context, val method: String, val args: Bundle)
+    private val capture = RamCapturePolicy.INSTANCE
     private val counters = RuntimeTransfer.get<Array<AtomicLong>>("recordCounters")
     private val generation = counters[0]
     private val sequence = counters[1]
@@ -54,20 +56,11 @@ object XpRecord {
                         provider.getMethod(it.method, it.args)
                         directEvents.incrementAndGet()
                     }
-                } else {
-                    // The provider may be hosted in a different process on other ROMs.
-                    batch.filter { it.generation == generation.get() }.forEach {
-                        val args = Bundle(it.args).apply { putInt("__recordWorkerPid", android.os.Process.myPid()) }
-                        checkNotNull(it.context.contentResolver.call(getURI(), "NoWakelock", it.method, args)) {
-                            "Statistics provider did not acknowledge delivery"
-                        }
-                        providerEvents.incrementAndGet()
-                    }
-                }
+                } // No cross-process recording or fallback: local provider only.
                 batches.incrementAndGet()
-                if (runtimeReportDue()) reportRuntime(first.context)
+                // No periodic/statistics-driven status IPC.
             } catch (e: Exception) {
-                localProvider?.invalidateDuration()
+                // Provider fences failures against the session that owned the transaction.
                 failed.addAndGet(batch.size.toLong())
                 lastError = e.toString()
                 Log.e("NoWakeLockRecord", "Statistics batch failed", e)
@@ -81,6 +74,13 @@ object XpRecord {
     fun attachProvider(provider: XProvider) { localProvider = provider }
     fun currentGeneration(): Long = generation.get()
     fun clearGeneration() { generation.incrementAndGet() }
+    fun captureAvailable(): Boolean = RuntimeTransfer.modern && XpNSP.getInstance().api102SystemRuntime &&
+        RuntimeTransfer.systemInstalled && RuntimeTransfer.providerInstalled && localProvider != null &&
+        !RuntimeTransfer.reloaded && !RuntimeTransfer.retired
+    fun captureAccepting(): Boolean = capture.accepting()
+    fun clearActiveTraces() {
+        RuntimeTransfer.get<java.util.concurrent.ConcurrentHashMap<android.os.IBinder, Array<Any>>>("wakes").clear()
+    }
     fun diagnostics(): Bundle = Bundle().apply {
         putLong("recordSubmitted", submitted.get())
         putLong("recordDropped", queue.rejected.get())
@@ -91,16 +91,31 @@ object XpRecord {
         putInt("recordPending", queue.size)
         putLong("recordGeneration", generation.get())
         putString("recordLastError", lastError)
-        putBoolean("recordIncomplete", queue.rejected.get() > 0 || failed.get() > 0)
+        val state = capture.status()
+        putBoolean("recordingEnabled", state.running())
+        putString("recordMode", if (state.running()) "bounded-ram" else "rules-only")
+        putString("recordCaptureReason", state.reason)
+        putInt("recordCaptureAdmitted", state.admitted)
+        putInt("recordCaptureSuppressed", state.suppressed)
+        putBoolean("recordIncomplete", state.reason in setOf("limit", "field-limit", "queue-limit", "storage-error") ||
+            state.suppressed > 0)
     }
 
-    private fun submit(context: Context, method: String, args: Bundle, epoch: Long) {
+    private fun submit(context: Context, method: String, args: Bundle, epoch: Long): Boolean {
+        if (!capture.canPersist(epoch)) return false
         submitted.incrementAndGet()
-        if (queue.offer(arrayOf(epoch, context, method, args))) signal.release()
+        if (queue.offer(arrayOf(epoch, context, method, args))) {
+            signal.release()
+            return true
+        }
+        capture.stop(epoch, "queue-limit")
+        return false
     }
     private fun newEvent(name: String, packageName: String, type: Type, context: Context,
-                         userId: Int, startTime: Long, isBlocked: Boolean, instanceId: String) {
+                         userId: Int, startTime: Long, isBlocked: Boolean, instanceId: String): Long {
         val epoch = generation.get()
+        if (!capture.accepting() || !RuntimeTransfer.modern ||
+            capture.accept(epoch, name, packageName, instanceId) == RamCapturePolicy.REJECTED) return RamCapturePolicy.REJECTED
         val enqueuedAt = SystemClock.elapsedRealtimeNanos()
         val args = Bundle().apply {
             putLong("__recordEnqueuedAt", enqueuedAt)
@@ -108,8 +123,11 @@ object XpRecord {
             putInt("userId", userId); putLong("startTime", startTime); putBoolean("isBlocked", isBlocked)
             putString("instanceId", instanceId.ifEmpty { name + "_" + startTime + "_" + sequence.incrementAndGet() })
         }
-        submit(context, ProviderMethod.NewEvent.value, args, epoch)
+        return if (submit(context, ProviderMethod.NewEvent.value, args, epoch)) epoch else RamCapturePolicy.REJECTED
     }
+    fun recordWakeLock(name: String, packageName: String, context: Context, userId: Int,
+                       startTime: Long, instanceId: String): Long =
+        newEvent(name, packageName, Type.Wakelock, context, userId, startTime, false, instanceId)
     fun newEvent(name: String, packageName: String, type: Type, context: Context, userId: Int = 0,
                  startTime: Long = System.currentTimeMillis(), instanceId: String = "") {
         newEvent(name, packageName, type, context, userId, startTime, false, instanceId)
@@ -119,9 +137,12 @@ object XpRecord {
         newEvent(name, packageName, type, context, userId, startTime, true, instanceId)
     }
     fun endEvent(name: String, packageName: String, type: Type, context: Context, userId: Int = 0,
-                 startTime: Long, endTime: Long = System.currentTimeMillis(), instanceId: String = "") {
+                 startTime: Long, endTime: Long = System.currentTimeMillis(), instanceId: String = "",
+                 capturedEpoch: Long = generation.get()) {
         if (type != Type.Wakelock || instanceId.isEmpty()) return
-        val epoch = generation.get()
+        val epoch = capturedEpoch
+        if (!capture.accepting() || !RuntimeTransfer.modern ||
+            capture.accept(epoch, name, packageName, instanceId) == RamCapturePolicy.REJECTED) return
         val enqueuedAt = SystemClock.elapsedRealtimeNanos()
         submit(context, ProviderMethod.EndEvent.value, Bundle().apply {
             putLong("__recordEnqueuedAt", enqueuedAt)
@@ -131,11 +152,11 @@ object XpRecord {
         }, epoch)
     }
     fun clearData(context: Context, clearAll: Boolean = false) {
-        submit(context, ProviderMethod.ClearData.value, Bundle().apply { putBoolean("clearAll", clearAll) }, generation.get())
+        // Only explicit application commands reset a diagnostic session.
     }
     /** Provider IPC ingress joins the same queue, including old callbacks finishing after retirement. */
     fun receive(context: Context, method: String, args: Bundle): Bundle {
-        submit(context, method, Bundle(args), generation.get())
+        // R2 supports same-process API102 capture only; never accept external event ingress.
         return Bundle()
     }
     fun checkHookActive(context: Context): Bundle? =

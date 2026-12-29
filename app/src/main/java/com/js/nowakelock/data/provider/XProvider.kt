@@ -10,6 +10,10 @@ import com.js.nowakelock.BuildConfig
 import com.js.nowakelock.base.stringToType
 import com.js.nowakelock.data.config.ConfigBackendStatus
 import com.js.nowakelock.data.counter.WakelockRegistry
+import com.js.nowakelock.data.counter.RamCapturePolicy
+import android.os.Binder
+import android.os.Parcel
+import java.util.UUID
 import com.js.nowakelock.data.db.InfoDatabase
 import com.js.nowakelock.data.db.Type
 import com.js.nowakelock.data.db.dao.InfoDao
@@ -54,7 +58,10 @@ enum class ProviderMethod(var value: String) {
     CheckHookEffectiveness("CheckHookEffectiveness"), // Check if hook has data
     CheckSharedPreferencesPath("CheckSharedPreferencesPath"), // Legacy alias
     CheckConfigBackendStatus("CheckConfigBackendStatus"), // Check config backend
-    ReportRuntime("ReportRuntime")
+    ReportRuntime("ReportRuntime"),
+    RamStatus("RamStatus"),
+    RamStart("RamStart"),
+    RamStop("RamStop")
 }
 
 /**
@@ -64,12 +71,11 @@ enum class ProviderMethod(var value: String) {
 class XProvider(
     private val context: Context
 ) {
-    private var db: InfoDatabase =
-        InfoDatabase.getInstance(context).also {
-            val created = RuntimeTransfer.get<AtomicBoolean>("providerCreated")
-            if (!RuntimeTransfer.modern || !created.get()) it.clearAllTables()
-            if (RuntimeTransfer.modern) created.set(true)
-        }
+    private var db: InfoDatabase = InfoDatabase.getInstance(context)
+    private val capture = RamCapturePolicy.INSTANCE
+    private var viewId = UUID.randomUUID().toString()
+    private var sessionDiscardedPending = false
+    private var snapshotEnd: Long? = null
     private var dao: InfoDao = db.infoDao()
     private var eventDao: InfoEventDao = db.infoEventDao()
     private var unixTimeBoot = System.currentTimeMillis() - SystemClock.elapsedRealtime()
@@ -92,7 +98,8 @@ class XProvider(
                 lastDropped = state[1] as Long
                 durationReliable = state[2] as Boolean
                 @Suppress("UNCHECKED_CAST")
-                wakelockRegistry.restore(state[3] as Map<String, Array<Any>>)
+                wakelockRegistry.clearAll()
+                durationReliable = false
                 unixTimeBoot = state[4] as Long
             }
         }
@@ -148,23 +155,92 @@ class XProvider(
      * Route method calls to appropriate handler functions
      */
     fun recordBatch(events: List<XpRecord.Event>) = operations.withLock {
-        val dropped = XpRecord.diagnostics().getLong("recordDropped")
-        if (dropped != lastDropped) {
-            // Lost acquire/release information must not leave a phantom active interval.
-            wakelockRegistry.clearAll()
-            durationReliable = false
-            lastDropped = dropped
-        }
-        runBlocking {
-            db.withTransaction {
-                for (event in events) {
-                    if (event.generation != XpRecord.currentGeneration() || stale(event.args)) continue
-                    when (event.method) {
-                        ProviderMethod.NewEvent.value -> newEvent(event.args)
-                        ProviderMethod.EndEvent.value -> endEvent(event.args)
+        val epoch = XpRecord.currentGeneration()
+        if (!capture.canPersist(epoch)) return@withLock
+        val valid = events.filter { it.generation == epoch && !stale(it.args) }
+        if (valid.isEmpty()) return@withLock
+        try {
+            runBlocking {
+                db.withTransaction {
+                    for (event in valid) {
+                        when (event.method) {
+                            ProviderMethod.NewEvent.value -> newEvent(event.args)
+                            ProviderMethod.EndEvent.value -> endEvent(event.args)
+                        }
                     }
                 }
             }
+        } catch (e: Exception) {
+            capture.stop(epoch, "storage-error")
+            durationReliable = false
+            wakelockRegistry.clearAll()
+            XpRecord.clearActiveTraces()
+            throw e
+        }
+    }
+
+    private fun owner(): Boolean = try {
+        val uid = Binder.getCallingUid()
+        uid / 100000 == 0 && uid == context.packageManager.getApplicationInfo(BuildConfig.APPLICATION_ID, 0).uid
+    } catch (_: Exception) { false }
+
+    private fun ramStatus(): Bundle = XpRecord.diagnostics().apply {
+        putInt("ramProtocol", 2)
+        putString("ramBuildId", BuildConfig.HOOK_BUILD_ID)
+        putBoolean("ramAvailable", XpRecord.captureAvailable())
+        putString("ramViewId", viewId)
+        putBoolean("recordDurationReliable", durationReliable && capture.status().running())
+        putBoolean("recordIncomplete", getBoolean("recordIncomplete") || sessionDiscardedPending)
+    }
+
+    private fun stopCapture(): Bundle {
+        val epoch = XpRecord.currentGeneration()
+        val state = capture.status()
+        if (state.running() || state.writable()) {
+            // The provider lock serializes with commits. Fence all not-yet committed callbacks.
+            sessionDiscardedPending = true
+            capture.stop(epoch, "stopped")
+            XpRecord.clearGeneration()
+            XpRecord.clearActiveTraces()
+            wakelockRegistry.clearAll()
+            durationReliable = false
+            snapshotEnd = System.currentTimeMillis()
+        }
+        return ramStatus()
+    }
+
+    private fun startCapture(): Bundle {
+        if (!XpRecord.captureAvailable()) return ramStatus()
+        if (capture.status().running()) return ramStatus()
+        stopCapture()
+        try {
+            clearData(Bundle().apply { putBoolean("clearAll", true) })
+            // Force open/verify memory guard before admitting events.
+            db.openHelper.writableDatabase
+            capture.start(XpRecord.currentGeneration())
+        } catch (e: Exception) {
+            capture.stop(capture.status().epoch, "storage-error")
+            durationReliable = false
+        }
+        return ramStatus()
+    }
+
+    /** Sorted, bounded transfer; stopped sessions are stable. Live pages are best effort. */
+    private fun <T : java.io.Serializable> page(rows: Array<T>, request: Bundle, key: String): Bundle {
+        val expected = request.getString("ramViewId")
+        if (expected != null && expected != viewId) return ramStatus().apply { putBoolean("ramStale", true) }
+        val offset = request.getInt("ramOffset", 0).coerceIn(0, rows.size)
+        var count = minOf(32, rows.size - offset)
+        while (true) {
+            val result = ramStatus().apply {
+                putSerializable(key, rows.copyOfRange(offset, offset + count))
+                putInt("ramNext", if (offset + count >= rows.size) -1 else offset + count)
+            }
+            val parcel = Parcel.obtain()
+            val bytes = try { parcel.writeBundle(result); parcel.dataSize() } finally { parcel.recycle() }
+            if (bytes <= 384 * 1024) return result
+            if (count <= 1) return ramStatus().apply { putBoolean("ramStale", true) }
+            count /= 2
         }
     }
 
@@ -184,11 +260,13 @@ class XProvider(
             return@withLock Bundle()
         }
         when (methodName) {
-            ProviderMethod.NewEvent.value -> runBlocking { db.withTransaction { newEvent(bundle) } }
-            ProviderMethod.EndEvent.value -> runBlocking { db.withTransaction { endEvent(bundle) } }
-            ProviderMethod.LoadInfos.value -> loadInfos(bundle)
-            ProviderMethod.LoadEvents.value -> loadEvents(bundle)
-            ProviderMethod.ClearData.value -> clearData(bundle)
+            ProviderMethod.NewEvent.value, ProviderMethod.EndEvent.value -> Bundle()
+            ProviderMethod.RamStatus.value -> if (owner()) ramStatus() else null
+            ProviderMethod.RamStart.value -> if (owner()) startCapture() else null
+            ProviderMethod.RamStop.value -> if (owner()) stopCapture() else null
+            ProviderMethod.LoadInfos.value -> if (owner()) loadInfos(bundle) else null
+            ProviderMethod.LoadEvents.value -> if (owner()) loadEvents(bundle) else null
+            ProviderMethod.ClearData.value -> if (owner()) clearData(bundle) else null
             ProviderMethod.CheckHookActive.value -> checkHookActive(bundle)
             ProviderMethod.CheckHookEffectiveness.value -> checkHookEffectiveness(bundle)
             ProviderMethod.CheckSharedPreferencesPath.value -> checkConfigBackendStatus(bundle)
@@ -333,7 +411,7 @@ class XProvider(
 
         // Verify event record exists
         val event = eventDao.loadEventById(instanceId) ?: run {
-            Log.e(TAG, "Event not found for instanceId: $instanceId")
+            // A capture boundary or bounded queue may omit the matching acquire.
             return Bundle()
         }
 
@@ -402,9 +480,13 @@ class XProvider(
             }
         }
 
-        return Bundle().apply {
-            putSerializable("events", events)
-        }
+        // A stopped interval ended at the observation boundary, not a confirmed release.
+        val boundary = snapshotEnd
+        val visible = if (boundary != null) events.map {
+            if (it.type == Type.Wakelock && !it.isBlocked && it.endTime == null)
+                it.copy(endTime = maxOf(it.startTime, boundary)) else it
+        } else events.toList()
+        return page(visible.sortedBy { it.instanceId }.toTypedArray(), bundle, "events")
     }
 
     /**
@@ -432,9 +514,7 @@ class XProvider(
             }
         }
 
-        return Bundle().apply {
-            putSerializable("infos", infos)
-        }
+        return page(infos.sortedWith(compareBy<Info>({ it.type.value }, { it.userId }, { it.name })).toTypedArray(), bundle, "infos")
     }
 
     /**
@@ -445,28 +525,24 @@ class XProvider(
      * @return Empty bundle
      */
     private fun clearData(bundle: Bundle): Bundle {
-        val clearAll = bundle.getBoolean("clearAll", false)
+        // Explicit reset ends capture; a new session requires a fresh Start command.
+        stopCapture()
         clearCutoff = SystemClock.elapsedRealtimeNanos()
         XpRecord.clearGeneration()
-        durationReliable = true
+        XpRecord.clearActiveTraces()
+        wakelockRegistry.clearAll()
         lastDropped = XpRecord.diagnostics().getLong("recordDropped")
-
         runBlocking {
-            if (clearAll) {
+            db.withTransaction {
                 dao.clearAll()
                 eventDao.clearAll()
-                // Also clear the wakelock registry
-                wakelockRegistry.clearAll()
-            } else {
-                dao.rstAllCount()
-                dao.rstAllBlockCount()
-                dao.rstAllCountTime()
-                eventDao.clearAll()
-                // Also clear the wakelock registry
-                wakelockRegistry.clearAll()
             }
         }
-        return Bundle()
+        durationReliable = true
+        sessionDiscardedPending = false
+        snapshotEnd = null
+        viewId = UUID.randomUUID().toString()
+        return ramStatus()
     }
 
     /**
@@ -545,7 +621,7 @@ class XProvider(
             }
             putAll(XpRecord.diagnostics())
             putAll(checkHookActive(Bundle()))
-            putBoolean("recordDurationReliable", durationReliable)
+            putBoolean("recordDurationReliable", durationReliable && capture.status().running())
             putBoolean("pathExists", status.backendAvailable)
             putString("processName", "SettingsProvider pid=${android.os.Process.myPid()}")
             putString("diagnostics", "Statistics: ${XpRecord.diagnostics()} durationReliable=$durationReliable\n" + "SettingsProvider pid=${android.os.Process.myPid()} read=${status.observedRevision}\n" +

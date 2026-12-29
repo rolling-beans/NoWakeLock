@@ -164,7 +164,6 @@ object ModernWakelockHook {
         val userId = getUserId(uid)
         val now = SystemClock.elapsedRealtime()
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        val instanceId = generateInstanceId(lock, now)
         val blocked = block(
             name,
             packageName,
@@ -175,14 +174,17 @@ object ModernWakelockHook {
         )
 
         if (blocked) {
-            ModernXposedLog.info("$packageName wakeLock:$name block '${pm.isInteractive}' '$booted'")
-            XpRecord.blockEvent(name, packageName, Type.Wakelock, context, userId, now, instanceId)
+            if (XpRecord.captureAccepting()) XpRecord.blockEvent(name, packageName, Type.Wakelock, context, userId, now, generateInstanceId(lock, now))
             return true
         }
 
         recordLastAllowTime(lastAllowTime, name, packageName, userId, now)
-        activeWakeLocks[lock] = arrayOf(name, packageName, userId, now, instanceId)
-        XpRecord.newEvent(name, packageName, Type.Wakelock, context, userId, now, instanceId)
+        if (XpRecord.captureAccepting()) {
+            val instanceId = generateInstanceId(lock, now)
+            val epoch = XpRecord.recordWakeLock(name, packageName, context, userId, now, instanceId)
+            if (epoch >= 0 && epoch == XpRecord.currentGeneration())
+                activeWakeLocks[lock] = arrayOf(name, packageName, userId, now, instanceId, epoch)
+        }
         return false
     }
 
@@ -197,7 +199,8 @@ object ModernWakelockHook {
             userId = trace[2] as Int,
             startTime = trace[3] as Long,
             endTime = now,
-            instanceId = trace[4] as String
+            instanceId = trace[4] as String,
+            capturedEpoch = trace.getOrNull(5) as? Long ?: -1L
         )
     }
 

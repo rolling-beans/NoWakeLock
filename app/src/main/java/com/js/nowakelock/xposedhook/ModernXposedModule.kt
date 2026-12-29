@@ -60,33 +60,8 @@ class ModernXposedModule(framework: Any) : EntryDelegate {
     }
 
     override fun hotReloading(param: Any): Boolean {
-        if (!supported) return false
-        val reload = param as XposedModuleInterface.HotReloadingParam
-        try {
-            // Validate ownership before changing resources. All queue entries and transferred
-            // collections use framework/JDK classes, never module-defined wrapper objects.
-            check(RuntimeTransfer.state()["schema"] == 1)
-            RuntimeTransfer.validateNeutralState()
-            if (RuntimeTransfer.state()["settingsLoader"] != null &&
-                RuntimeTransfer.state()["providerContext"] == null) return false
-            if (!XpRecord.stopForReload()) return false
-            XpNSP.getInstance().disposeReader()
-            if (!XProvider.retireForReload()) error("Database executor is still active")
-            RuntimeTransfer.retired = true
-            RuntimeTransfer.validateNeutralState()
-            reload.setSavedInstanceState(RuntimeTransfer.state())
-            return true
-        } catch (e: Throwable) {
-            RuntimeTransfer.retired = false
-            try { XProvider.resumeAfterRefusal() } catch (restore: Throwable) {
-                logInfo("Provider recovery after reload refusal failed: ${restore.message}")
-            }
-            try { XpNSP.getInstance().resumeReader() } catch (restore: Throwable) {
-                logInfo("Rule listener recovery after refusal failed: ${restore.message}")
-            } finally { XpRecord.resumeAfterReload() }
-            logInfo("Hot reload refused: ${e.message}")
-            return false
-        }
+        logInfo("RAM statistics R2: restart required for code replacement")
+        return false
     }
 
     override fun hotReloaded(param: Any) {

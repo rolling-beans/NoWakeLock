@@ -1,0 +1,1 @@
+Experimental fork build: statistics off by default, explicit bounded RAM sessions, volatile UI mirror, rules remain persistent. Requires matching runtime and restart; no live device validation.

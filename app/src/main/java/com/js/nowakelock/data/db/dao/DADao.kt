@@ -76,6 +76,9 @@ interface DADao : BaseDao<St> {
     @Query("select * from info where name_info = :name and type_info = :type and userid_info = :userId")
     fun loadInfo(name: String, type: Type, userId: Int = 0): Flow<Info>
 
+    @Query("select * from info where name_info = :name and type_info = :type and userid_info = :userId")
+    fun loadInfoOrNull(name: String, type: Type, userId: Int = 0): Flow<Info?>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(infos: List<Info>)
 

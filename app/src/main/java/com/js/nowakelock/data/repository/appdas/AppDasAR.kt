@@ -73,29 +73,17 @@ class AppDasAR(
     }
 
     override suspend fun syncInfos(): Unit = withContext(Dispatchers.IO) {
-        val args = Bundle().let {
-            it.putString("type", Type.UnKnow.value)
-            it.putString("packageName", "")
-            it
-        }
-
-        val result = getCPResult(context, ProviderMethod.LoadInfos.value, args)
-        result?.let {
-            try {
-                val infos = result.getSerializable("infos") as Array<Info>?
-                infos?.toList()?.let {
-                    daDao.insert(it)
-                }
-            } catch (e: Exception) {
-                // Mixed APK generations or a local cache failure must not destroy source data.
-                LogUtil.e("AppDasAR", "Statistics sync failed; preserving existing statistics: $e")
-            }
-        }
+        try {
+            val args = Bundle().apply { putString("type", Type.UnKnow.value) }
+            com.js.nowakelock.data.db.UiStatisticsStore.getInstance(context).syncInfos(args)
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { LogUtil.e("AppDasAR", "RAM sync failed: ${e.message}") }
     }
 
     // Base flow for app statistics that's shared by sorting/filtering methods
     private val baseAppsWithStatsFlow = appInfoDao.loadAppInfosDBFlow()
         .distinctUntilChanged()
+        .combine(com.js.nowakelock.data.db.UiStatisticsStore.getInstance(context).revision) { apps, _ -> apps }
         .map { appInfoList ->
             // Process all apps in parallel using coroutineScope
             coroutineScope {
