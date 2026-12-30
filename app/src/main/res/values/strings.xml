@@ -273,8 +273,8 @@
     <string name="config_backend_active">Active backend: %s</string>
     <string name="loading">Loading…</string>
     <string name="error_checking_module">Error checking module status</string>
-    <string name="status_normal_description">All module components are working properly</string>
-    <string name="status_warning_description">Module is active but some hooks are not working</string>
+    <string name="status_normal_description">Installation and configuration checks passed; event evidence is shown separately.</string>
+    <string name="status_warning_description">Some installation or configuration checks require attention or are unverified.</string>
     <string name="status_error_description">Module is inactive or no configuration backend is readable</string>
     <string name="fix_module_inactive">Activate the module in Xposed Manager and restart device</string>
     <string name="fix_hook_not_working">Restart device to initialize hooks</string>
@@ -302,5 +302,19 @@
     <string name="ram_stop">Stop</string>
     <string name="ram_explicit_reset">RAM sessions are reset explicitly, not when charging or restarting the app.</string>
     <string name="ram_restart_required">Code replacement requires a normal target restart; hot reload is disabled for this candidate.</string>
-    <string name="ram_hook_data_note">No event evidence is expected while RAM recording is off. This does not prove that hooks failed or succeeded.</string>
+    <string name="ram_hook_data_note">Installation and observed events are separate checks. No events does not prove a hook failed. Existing events belong to the current RAM snapshot.</string>
+    <string name="hook_install_confirmed">Installation: registered</string>
+    <string name="hook_install_partial">Installation: partial</string>
+    <string name="hook_install_missing">Installation: no registered methods</string>
+    <string name="hook_install_unknown">Installation: unverified</string>
+    <string name="hook_events_observed">RAM events: observed</string>
+    <string name="hook_events_not_observed">RAM events: none observed</string>
+    <string name="hook_events_unavailable">RAM events: check unavailable</string>
+    <string name="ram_snapshot_stopped">Recording stopped; rules remain active. Snapshot stays in RAM.</string>
+    <string name="ram_api_verified">API 102 · matching runtime verified</string>
+    <string name="ram_refresh_checks">Refresh all checks</string>
+    <string name="ram_summary_period">Current RAM snapshot and saved rules</string>
+    <string name="ram_health_normal">Installation and configuration checks passed; event evidence is shown separately.</string>
+    <string name="ram_health_warning">Some installation or configuration checks require attention or are unverified.</string>
+    <string name="ram_health_error">Module is inactive or no configuration backend is readable.</string>
 </resources>

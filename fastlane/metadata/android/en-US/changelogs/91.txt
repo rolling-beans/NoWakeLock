@@ -1,0 +1,1 @@
+Correct module status and manual refresh; distinguish installation from RAM events and label current RAM snapshots.

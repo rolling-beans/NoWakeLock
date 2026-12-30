@@ -9,6 +9,8 @@ import com.js.nowakelock.data.config.ConfigBackendStatus
 import com.js.nowakelock.data.db.Type
 import com.js.nowakelock.data.model.CheckStatus
 import com.js.nowakelock.data.model.ModuleCheckResult
+import com.js.nowakelock.data.model.HookInstallation
+import com.js.nowakelock.BuildConfig
 import com.js.nowakelock.data.provider.ProviderMethod
 import com.js.nowakelock.data.repository.preferences.UserPreferencesRepository
 import kotlinx.coroutines.flow.first
@@ -81,11 +83,9 @@ class ModuleCheckManager(
     fun performModuleChecks(): ModuleCheckResult {
         val moduleActive = checkModuleActive()
         val moduleVersion = if (moduleActive) getModuleVersion() else null
-        val hookStatus = mapOf(
-            Type.Wakelock to checkHookEffectiveness(Type.Wakelock),
-            Type.Alarm to checkHookEffectiveness(Type.Alarm),
-            Type.Service to checkHookEffectiveness(Type.Service)
-        )
+        val evidence = listOf(Type.Wakelock, Type.Alarm, Type.Service).associateWith(::checkHookEffectiveness)
+        val hookStatus = evidence.mapValues { it.value.first }
+        val installation = evidence.mapValues { it.value.second }
         val configBackendStatus = checkConfigBackendStatus()
         val configPathValid = configBackendStatus.backendAvailable
         
@@ -93,7 +93,8 @@ class ModuleCheckManager(
         val overallStatus = ModuleCheckResult.determineOverallStatus(
             moduleActive = moduleActive,
             hookStatus = hookStatus,
-            configBackendStatus = configBackendStatus
+            configBackendStatus = configBackendStatus,
+            installation = installation
         )
         
         return ModuleCheckResult(
@@ -102,7 +103,8 @@ class ModuleCheckManager(
             hookStatus = hookStatus,
             configPathValid = configPathValid,
             configBackendStatus = configBackendStatus,
-            overallStatus = overallStatus
+            overallStatus = overallStatus,
+            installation = installation
         )
     }
     
@@ -137,16 +139,19 @@ class ModuleCheckManager(
     /**
      * Check if the hook for the given type has data in the database
      */
-    private fun checkHookEffectiveness(type: Type): Boolean {
+    private fun checkHookEffectiveness(type: Type): Pair<Boolean?, HookInstallation> {
         return try {
             val args = Bundle().apply {
                 putString("type", type.value)
             }
             val result = getCPResult(context, ProviderMethod.CheckHookEffectiveness.value, args)
-            result?.getBoolean("hasData", false) ?: false
+            val observed = result?.takeIf { it.containsKey("hasData") }?.getBoolean("hasData")
+            val installed = if (result?.getString("installBuildId") == BuildConfig.HOOK_BUILD_ID)
+                HookInstallation.fromWire(result?.getString("installation")) else HookInstallation.UNKNOWN
+            observed to installed
         } catch (e: Exception) {
             Log.e(TAG, "Error checking hook effectiveness for ${type.value}: ${e.message}")
-            false
+            null to HookInstallation.UNKNOWN
         }
     }
     

@@ -594,6 +594,12 @@ class XProvider(
         return Bundle().apply {
             putBoolean("hasData", hasData)
             putString("type", type.value)
+            // Only the owner receives per-domain installation evidence, and only from this
+            // confirmed, same-process API102 runtime. Legacy remains unknown.
+            if (owner() && XpRecord.captureAvailable()) {
+                putString("installBuildId", BuildConfig.HOOK_BUILD_ID)
+                putString("installation", com.js.nowakelock.xposedhook.HookInstallRegistry.domainStatus(type))
+            }
         }
     }
 

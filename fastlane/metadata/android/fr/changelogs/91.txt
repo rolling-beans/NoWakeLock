@@ -1,0 +1,1 @@
+Diagnostic corrigé : installation des hooks distincte des événements RAM, actualisation manuelle.

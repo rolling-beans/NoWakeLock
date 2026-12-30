@@ -1,0 +1,1 @@
+Diagnose korrigiert: Hook-Installation und RAM-Ereignisse getrennt, manuelle Aktualisierung.

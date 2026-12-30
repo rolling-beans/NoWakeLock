@@ -1,4 +1,4 @@
-name: RAM R2 diagnostic build
+name: RAM R3 diagnostic build
 on:
   push:
     branches: [ram-statistics-r2]
@@ -31,7 +31,7 @@ jobs:
       - name: Build debug APK (no release signing or publishing)
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon -PuseLocalMavenBootstrap=true -PhookBuildId=ram-r2-${GITHUB_SHA:0:12} :app:assembleDebug
+          ./gradlew --no-daemon -PuseLocalMavenBootstrap=true -PhookBuildId=ram-r3-${GITHUB_SHA:0:12} :app:assembleDebug
       - name: Verify APK signature and digest
         run: |
           apk=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: RAM-R2-diagnostic
+          name: RAM-R3-diagnostic
           path: |
             app/build/outputs/apk/debug/*.apk
             build/ram-r2-host/*.txt

@@ -21,6 +21,7 @@ import com.js.nowakelock.R
 import com.js.nowakelock.data.db.Type
 import com.js.nowakelock.data.model.CheckStatus
 import com.js.nowakelock.data.model.ModuleCheckResult
+import com.js.nowakelock.data.model.HookInstallation
 import com.js.nowakelock.ui.theme.NoWakeLockTheme
 import org.koin.androidx.compose.koinViewModel
 
@@ -75,9 +76,7 @@ fun ModuleCheckScreen(
                             modifier = Modifier.padding(16.dp)
                         )
                         Spacer(modifier = Modifier.height(16.dp))
-                        Button(onClick = { viewModel.checkModuleStatus() }) {
-                            Text(text = stringResource(R.string.refresh))
-                        }
+                        RamCaptureCard(uiState.ram, viewModel::startRam, viewModel::stopRam, viewModel::refreshRam)
                     }
                 }
                 
@@ -139,10 +138,9 @@ fun ModuleCheckContent(
         
         Spacer(modifier = Modifier.height(16.dp))
         
-        Text(stringResource(R.string.ram_hook_data_note), style = MaterialTheme.typography.bodySmall)
-        // Hook status card
         HookStatusCard(
             hookStatus = result.hookStatus,
+            installation = result.installation,
             modifier = Modifier.fillMaxWidth()
         )
         
@@ -221,9 +219,9 @@ fun OverallStatusCard(
             Spacer(modifier = Modifier.height(8.dp))
             
             val description = when (status) {
-                CheckStatus.NORMAL -> stringResource(R.string.status_normal_description)
-                CheckStatus.WARNING -> stringResource(R.string.status_warning_description)
-                CheckStatus.ERROR -> stringResource(R.string.status_error_description)
+                CheckStatus.NORMAL -> stringResource(R.string.ram_health_normal)
+                CheckStatus.WARNING -> stringResource(R.string.ram_health_warning)
+                CheckStatus.ERROR -> stringResource(R.string.ram_health_error)
             }
             
             Text(
@@ -320,122 +318,51 @@ fun ModuleStatusCard(
  */
 @Composable
 fun HookStatusCard(
-    hookStatus: Map<Type, Boolean>,
-    modifier: Modifier = Modifier
+    hookStatus: Map<Type, Boolean?>,
+    modifier: Modifier = Modifier,
+    installation: Map<Type, HookInstallation> = emptyMap()
 ) {
-    Card(
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.hook_status),
-                style = MaterialTheme.typography.titleMedium
-            )
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            // Wakelock hook status
-            HookStatusItem(
-                type = Type.Wakelock,
-                isWorking = hookStatus[Type.Wakelock] ?: false
-            )
-            
-            Divider(modifier = Modifier.padding(vertical = 8.dp))
-            
-            // Alarm hook status
-            HookStatusItem(
-                type = Type.Alarm,
-                isWorking = hookStatus[Type.Alarm] ?: false
-            )
-            
-            Divider(modifier = Modifier.padding(vertical = 8.dp))
-            
-            // Service hook status
-            HookStatusItem(
-                type = Type.Service,
-                isWorking = hookStatus[Type.Service] ?: false
-            )
-            
-            // Show fix suggestion if any hook is not working
-            if (hookStatus.values.any { !it }) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(R.string.fix_hook_not_working),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.padding(8.dp)
-                    )
-                }
+    Card(modifier = modifier) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.hook_status), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.ram_hook_data_note), style = MaterialTheme.typography.bodySmall)
+            listOf(Type.Wakelock, Type.Alarm, Type.Service).forEachIndexed { index, type ->
+                if (index > 0) HorizontalDivider()
+                HookStatusItem(type, installation[type] ?: HookInstallation.UNKNOWN, hookStatus[type])
             }
         }
     }
 }
 
-/**
- * List item displaying status of a specific hook type
- */
 @Composable
-fun HookStatusItem(
-    type: Type,
-    isWorking: Boolean
-) {
+fun HookStatusItem(type: Type, installation: HookInstallation, observed: Boolean?) {
     val typeName = when (type) {
         Type.Wakelock -> stringResource(R.string.wakelock_hook)
         Type.Alarm -> stringResource(R.string.alarm_hook)
         Type.Service -> stringResource(R.string.service_hook)
         else -> type.value
     }
-    
-    val (icon, text, color) = if (isWorking) {
-        Triple(
-            Icons.Default.CheckCircle,
-            stringResource(R.string.hook_working),
-            MaterialTheme.colorScheme.primary
-        )
-    } else {
-        Triple(
-            Icons.Default.Cancel,
-            stringResource(R.string.hook_not_working),
-            MaterialTheme.colorScheme.error
-        )
+    val installLabel = when (installation) {
+        HookInstallation.INSTALLED -> R.string.hook_install_confirmed
+        HookInstallation.PARTIAL -> R.string.hook_install_partial
+        HookInstallation.MISSING -> R.string.hook_install_missing
+        HookInstallation.UNKNOWN -> R.string.hook_install_unknown
     }
-    
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-    ) {
-        Text(
-            text = typeName,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f)
-        )
-        
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = text,
-                color = color,
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(16.dp)
-            )
-        }
+    val installColor = when (installation) {
+        HookInstallation.INSTALLED -> MaterialTheme.colorScheme.primary
+        HookInstallation.PARTIAL -> MaterialTheme.colorScheme.tertiary
+        HookInstallation.MISSING -> MaterialTheme.colorScheme.error
+        HookInstallation.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(typeName, style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(installLabel), color = installColor, style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(when (observed) {
+            true -> R.string.hook_events_observed
+            false -> R.string.hook_events_not_observed
+            null -> R.string.hook_events_unavailable
+        }), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -606,8 +533,13 @@ private fun RamCaptureCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.ram_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.ram_description))
-            Text(stringResource(if (state.running) R.string.ram_running else if (state.available)
-                R.string.ram_off else R.string.ram_unavailable))
+            Text(stringResource(when {
+                state.running -> R.string.ram_running
+                !state.available -> R.string.ram_unavailable
+                state.reason != "off" -> R.string.ram_snapshot_stopped
+                else -> R.string.ram_off
+            }))
+            if (state.available) Text(stringResource(R.string.ram_api_verified), style = MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.ram_progress, state.admitted, state.pending, state.reason))
             if (state.incomplete) Text(stringResource(R.string.ram_incomplete), color = MaterialTheme.colorScheme.tertiary)
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -619,7 +551,7 @@ private fun RamCaptureCard(
                     Text(stringResource(R.string.ram_stop))
                 }
             }
-            TextButton(onClick = onRefresh, enabled = !state.busy) { Text(stringResource(R.string.refresh)) }
+            TextButton(onClick = onRefresh, enabled = !state.busy) { Text(stringResource(R.string.ram_refresh_checks)) }
         }
     }
 }

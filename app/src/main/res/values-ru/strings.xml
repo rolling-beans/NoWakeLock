@@ -11,5 +11,19 @@
     <string name="ram_stop">Остановить</string>
     <string name="ram_explicit_reset">Сбор в RAM очищается явно, а не при подключении зарядки или перезапуске приложения.</string>
     <string name="ram_restart_required">Для смены кода требуется обычный перезапуск целевого процесса. Горячая замена отключена.</string>
-    <string name="ram_hook_data_note">При выключенном сборе событий не ожидается. Это не доказывает ни неисправность, ни работоспособность хуков.</string>
+    <string name="ram_hook_data_note">Установка и события проверяются раздельно. Отсутствие событий не означает неисправность. Показаны данные текущего RAM-снимка.</string>
+    <string name="hook_install_confirmed">Установка: подтверждена</string>
+    <string name="hook_install_partial">Установка: частичная</string>
+    <string name="hook_install_missing">Установка: методы не зарегистрированы</string>
+    <string name="hook_install_unknown">Установка: не подтверждена</string>
+    <string name="hook_events_observed">События в RAM: обнаружены</string>
+    <string name="hook_events_not_observed">События в RAM: пока нет</string>
+    <string name="hook_events_unavailable">События в RAM: проверка недоступна</string>
+    <string name="ram_snapshot_stopped">Сбор остановлен, правила действуют. Снимок остаётся в RAM.</string>
+    <string name="ram_api_verified">API 102 · версия исполняемого кода подтверждена</string>
+    <string name="ram_refresh_checks">Обновить все проверки</string>
+    <string name="ram_summary_period">Текущий RAM-снимок и сохранённые правила</string>
+    <string name="ram_health_normal">Проверки установки и конфигурации пройдены; наличие событий показано отдельно.</string>
+    <string name="ram_health_warning">Часть проверок установки или конфигурации требует внимания или не подтверждена.</string>
+    <string name="ram_health_error">Модуль не активен или конфигурация недоступна.</string>
 </resources>

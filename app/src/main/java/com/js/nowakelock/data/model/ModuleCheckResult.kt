@@ -9,10 +9,11 @@ import com.js.nowakelock.data.config.ConfigBackendStatus
 data class ModuleCheckResult(
     val moduleActive: Boolean,
     val moduleVersion: String?,
-    val hookStatus: Map<Type, Boolean>, // Status of each hook type (Wakelock, Alarm, Service)
+    val hookStatus: Map<Type, Boolean?>, // Observed event evidence; null = query unavailable
     val configPathValid: Boolean,
     val configBackendStatus: ConfigBackendStatus,
-    val overallStatus: CheckStatus // Overall status determined from component statuses
+    val overallStatus: CheckStatus,
+    val installation: Map<Type, HookInstallation> = emptyMap()
 ) {
     companion object {
         /**
@@ -36,13 +37,20 @@ data class ModuleCheckResult(
 
         fun determineOverallStatus(
             moduleActive: Boolean,
-            hookStatus: Map<Type, Boolean>,
-            configBackendStatus: ConfigBackendStatus
+            hookStatus: Map<Type, Boolean?>,
+            configBackendStatus: ConfigBackendStatus,
+            installation: Map<Type, HookInstallation> = emptyMap()
         ): CheckStatus {
             return when {
                 !moduleActive || !configBackendStatus.backendAvailable -> CheckStatus.ERROR
                 configBackendStatus.remoteReadable && !configBackendStatus.synchronizationConfirmed -> CheckStatus.WARNING
-                listOf(Type.Wakelock, Type.Alarm, Type.Service).any { hookStatus[it] != true } -> CheckStatus.WARNING
+                listOf(Type.Wakelock, Type.Alarm, Type.Service).any { type ->
+                    when (installation[type] ?: HookInstallation.UNKNOWN) {
+                        HookInstallation.INSTALLED -> false
+                        HookInstallation.PARTIAL, HookInstallation.MISSING -> true
+                        HookInstallation.UNKNOWN -> hookStatus[type] != true
+                    }
+                } -> CheckStatus.WARNING
                 else -> CheckStatus.NORMAL
             }
         }
@@ -52,8 +60,17 @@ data class ModuleCheckResult(
 /**
  * Represents the overall status of module checks
  */
+enum class HookInstallation {
+    UNKNOWN, INSTALLED, PARTIAL, MISSING;
+    companion object {
+        fun fromWire(value: String?): HookInstallation = entries.firstOrNull {
+            it.name.equals(value, ignoreCase = true)
+        } ?: UNKNOWN
+    }
+}
+
 enum class CheckStatus {
     NORMAL,   // All checks passed
-    WARNING,  // Some hooks not working but module is active
+    WARNING,  // Installation/configuration incomplete or unverified
     ERROR     // Module not active or config path invalid
 }

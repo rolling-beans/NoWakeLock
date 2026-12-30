@@ -39,7 +39,8 @@ fun NoWakeLockNavGraph(
     searchQuery: String = "",
     onSearchQueryChange: (String) -> Unit = {},
     onTopAppBarEvent: (TopAppBarEvent) -> Unit = {},
-    currentUserId: Int = 0
+    currentUserId: Int = 0,
+    moduleCheckRefresh: Int = 0
 ) {
     NavHost(
         navController = navController, 
@@ -155,21 +156,10 @@ fun NoWakeLockNavGraph(
                 onTopAppBarEvent(TopAppBarEvent.SetDetailTitle(temp))
             }
             
-            // Override the global RefreshClicked handler when on this screen
-            LaunchedEffect(Unit) {
-                val refreshHandler: (TopAppBarEvent) -> Unit = { event ->
-                    if (event is TopAppBarEvent.RefreshClicked) {
-                        // Call the viewModel's refresh method
-                        moduleCheckViewModel.checkModuleStatus()
-                    }
-                    // Forward the event to the original handler
-                    onTopAppBarEvent(event)
-                }
-                
-                // Update the TopAppBar refresh action
-                onTopAppBarEvent(TopAppBarEvent.RefreshClicked)
+            LaunchedEffect(moduleCheckRefresh) {
+                moduleCheckViewModel.checkModuleStatus()
             }
-            
+
             ModuleCheckScreen(
                 onBackClick = {
                     // Clear detail title when navigating away

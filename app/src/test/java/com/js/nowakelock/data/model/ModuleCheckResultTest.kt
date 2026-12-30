@@ -59,6 +59,28 @@ class ModuleCheckResultTest {
         )
     }
 
+    @Test
+    fun `registered hooks without events are normal`() {
+        val backend = ConfigBackendStatus(legacyReadable = true)
+        val installed = allHooks(true).mapValues { HookInstallation.INSTALLED }
+        assertEquals(CheckStatus.NORMAL, ModuleCheckResult.determineOverallStatus(true, allHooks(false), backend, installed))
+    }
+
+    @Test
+    fun `observed events do not hide partial installation`() {
+        val backend = ConfigBackendStatus(legacyReadable = true)
+        val installed = allHooks(true).mapValues { HookInstallation.INSTALLED }.toMutableMap()
+        installed[Type.Service] = HookInstallation.PARTIAL
+        assertEquals(CheckStatus.WARNING, ModuleCheckResult.determineOverallStatus(true, allHooks(true), backend, installed))
+    }
+
+    @Test
+    fun `unknown wire state is not installation evidence`() {
+        assertEquals(HookInstallation.UNKNOWN, HookInstallation.fromWire(null))
+        assertEquals(HookInstallation.UNKNOWN, HookInstallation.fromWire("unexpected"))
+        assertEquals(HookInstallation.INSTALLED, HookInstallation.fromWire("installed"))
+    }
+
     private fun allHooks(value: Boolean): Map<Type, Boolean> = mapOf(
         Type.Wakelock to value,
         Type.Alarm to value,

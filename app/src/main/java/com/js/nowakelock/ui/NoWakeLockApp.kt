@@ -55,6 +55,7 @@ fun NoWakeLockApp(
 
             // State for detail screen title
             var detailTitle by remember { mutableStateOf<String?>(null) }
+            var moduleCheckRefresh by remember { mutableIntStateOf(0) }
 
             // Load available users on app start
             LaunchedEffect(Unit) {
@@ -101,8 +102,9 @@ fun NoWakeLockApp(
                     }
 
                     is TopAppBarEvent.RefreshClicked -> {
-                        // RefreshClicked is now handled by individual screens
-                        // This is a global handler that can be overridden
+                        if (currentRoute == com.js.nowakelock.ui.navigation.NavRoutes.MODULE_CHECK) {
+                            moduleCheckRefresh++
+                        }
                     }
 
                     is TopAppBarEvent.SetDetailTitle -> {
@@ -144,7 +146,8 @@ fun NoWakeLockApp(
                         onTopAppBarEvent = onTopAppBarEvent,
                         isSearchActive = isSearchActive,
                         searchQuery = searchQuery,
-                        currentUserId = currentUserId
+                        currentUserId = currentUserId,
+                        moduleCheckRefresh = moduleCheckRefresh
                     )
                 }
             }
